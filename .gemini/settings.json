@@ -1,0 +1,5 @@
+{
+  "vcs": {
+    "merge_strategy": "branch_and_merge_request"
+  }
+}
