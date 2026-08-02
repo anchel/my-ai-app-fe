@@ -5,7 +5,7 @@
       <div class="sidebar-logo">
         <el-icon :size="28" color="#409eff"><Monitor /></el-icon>
         <transition name="fade">
-          <span v-show="!appStore.sidebarCollapsed" class="logo-text">Admin Pro</span>
+          <span v-show="!appStore.sidebarCollapsed" class="logo-text">AI App</span>
         </transition>
       </div>
 
@@ -28,11 +28,7 @@
       <!-- Header -->
       <el-header class="admin-header" height="48px">
         <div class="header-left">
-          <el-icon
-            class="collapse-btn"
-            :size="20"
-            @click="appStore.toggleSidebar"
-          >
+          <el-icon class="collapse-btn" :size="20" @click="appStore.toggleSidebar">
             <Fold v-if="!appStore.sidebarCollapsed" />
             <Expand v-else />
           </el-icon>
@@ -60,8 +56,12 @@
             </div>
             <template #dropdown>
               <el-dropdown-menu>
-                <el-dropdown-item :icon="User" @click="router.push('/profile')">个人中心</el-dropdown-item>
-                <el-dropdown-item :icon="Setting" @click="router.push('/profile/settings')">账号设置</el-dropdown-item>
+                <el-dropdown-item :icon="User" @click="router.push('/profile')"
+                  >个人中心</el-dropdown-item
+                >
+                <el-dropdown-item :icon="Setting" @click="router.push('/profile/settings')"
+                  >账号设置</el-dropdown-item
+                >
                 <el-dropdown-item divided :icon="SwitchButton" @click="handleLogout">
                   退出登录
                 </el-dropdown-item>
@@ -80,7 +80,7 @@
         </router-view>
       </el-main>
     </el-container>
-    
+
     <!-- AI Chat Widget -->
     <ChatWidget />
   </el-container>
@@ -90,11 +90,9 @@
 import { ref, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAppStore } from '@/stores/useAppStore'
-import { useAuth } from '@/composables/useAuth'
 import ChatWidget from '@/components/ChatWidget.vue'
 import SidebarItem from './SidebarItem.vue'
 import { request } from '@/utils/request'
-import * as Icons from '@element-plus/icons-vue'
 import {
   Monitor,
   User,
@@ -111,7 +109,6 @@ import { storeToRefs } from 'pinia'
 const route = useRoute()
 const router = useRouter()
 const appStore = useAppStore()
-const { hasPermission } = useAuth()
 
 const username = ref(localStorage.getItem('username') || 'Admin')
 const userAvatar = ref(localStorage.getItem('avatar') || '')
@@ -149,10 +146,10 @@ function handleLogout() {
   localStorage.removeItem('username')
   localStorage.removeItem('avatar')
   localStorage.removeItem('role')
-  
+
   const permissionStore = usePermissionStore()
   permissionStore.clearRoutes()
-  
+
   router.push('/login')
 }
 </script>
@@ -338,7 +335,9 @@ function handleLogout() {
 
 .page-enter-active,
 .page-leave-active {
-  transition: opacity 0.2s ease, transform 0.2s ease;
+  transition:
+    opacity 0.2s ease,
+    transform 0.2s ease;
 }
 .page-enter-from {
   opacity: 0;
