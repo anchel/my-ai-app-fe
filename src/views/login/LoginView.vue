@@ -74,7 +74,7 @@
       </div>
 
       <div class="login-footer">
-        <span>演示账号: admin / 任意密码</span>
+        <span>演示账号: admin / 123456</span>
       </div>
     </div>
 
