@@ -262,24 +262,25 @@ watch(sidebarCollapsed, () => {
 
 .stat-card {
   background: #fff;
-  border-radius: 12px;
+  border-radius: 16px;
   padding: 24px;
   display: flex;
   justify-content: space-between;
   align-items: center;
   transition: transform 0.2s, box-shadow 0.2s;
-  border: 1px solid #f0f0f0;
+  border: 1px solid rgba(0, 0, 0, 0.04);
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.03), 0 1px 3px rgba(0, 0, 0, 0.02);
 }
 
 .stat-card:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.08);
 }
 
 .stat-label {
   margin: 0;
   font-size: 13px;
-  color: #909399;
+  color: #86868b;
   font-weight: 500;
 }
 
@@ -287,7 +288,7 @@ watch(sidebarCollapsed, () => {
   margin: 8px 0;
   font-size: 28px;
   font-weight: 700;
-  color: #303133;
+  color: #1d1d1f;
 }
 
 .stat-trend {
@@ -299,11 +300,11 @@ watch(sidebarCollapsed, () => {
 }
 
 .stat-trend.up {
-  color: #67c23a;
+  color: #34c759; /* Apple System Green */
 }
 
 .stat-trend.down {
-  color: #f56c6c;
+  color: #ff3b30; /* Apple System Red */
 }
 
 .stat-icon-wrap {
@@ -322,14 +323,9 @@ watch(sidebarCollapsed, () => {
   row-gap: 20px;
 }
 
-.chart-card {
-  border-radius: 12px;
-  border: 1px solid #f0f0f0;
-}
-
 .chart-card :deep(.el-card__header) {
   padding: 16px 20px;
-  border-bottom: 1px solid #f5f5f5;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
 }
 
 .chart-card :deep(.el-card__body) {
@@ -345,7 +341,7 @@ watch(sidebarCollapsed, () => {
 .card-title {
   font-size: 15px;
   font-weight: 600;
-  color: #303133;
+  color: #1d1d1f;
 }
 
 .chart-container {
@@ -353,18 +349,13 @@ watch(sidebarCollapsed, () => {
 }
 
 /* ── Table Card ── */
-.table-card {
-  border-radius: 12px;
-  border: 1px solid #f0f0f0;
-}
-
 .table-card :deep(.el-card__header) {
   padding: 16px 20px;
-  border-bottom: 1px solid #f5f5f5;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.04);
 }
 
 .amount {
   font-weight: 600;
-  color: #303133;
+  color: #1d1d1f;
 }
 </style>

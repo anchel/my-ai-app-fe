@@ -38,7 +38,7 @@
         </el-form-item>
         <div class="login-options">
           <el-checkbox v-model="form.remember">记住密码</el-checkbox>
-          <el-link type="primary" :underline="false">忘记密码?</el-link>
+          <el-link type="primary" :underline="false" @click="forgotPasswordDialogRef?.open()">忘记密码?</el-link>
         </div>
         <el-form-item>
           <el-button
@@ -64,11 +64,11 @@
           </svg>
           Google
         </el-button>
-        <el-button class="oauth-btn" @click="handleOAuth('apple')">
-          <svg class="oauth-icon" viewBox="0 0 384 512" fill="#000000">
-            <path d="M318.7 268.7c-.2-36.7 16.4-64.4 50-84.8-18.8-26.9-47.2-41.7-84.7-44.6-35.5-2.8-74.3 20.7-88.5 20.7-15 0-49.4-19.7-76.4-19.7C63.3 141.2 4 184.8 4 273.5q0 39.3 14.4 81.2c12.8 36.7 59 126.7 107.2 125.2 25.2-.6 43-17.9 75.8-17.9 31.8 0 48.3 17.9 76.4 17.9 48.6-.7 90.4-82.5 102.6-119.3-65.2-30.7-61.7-90-61.7-91.9zm-56.6-164.2c27.3-32.4 24.8-61.9 24-72.5-24.1 1.4-52 16.4-67.9 34.9-17.5 19.8-27.8 44.3-25.6 71.9 26.1 2 49.9-11.4 69.5-34.3z"/>
+        <el-button class="oauth-btn" @click="handleOAuth('wechat')">
+          <svg class="oauth-icon" viewBox="0 0 1024 1024" fill="#07C160">
+            <path d="M682.666667 362.666667c-17.066667 0-38.4 4.266667-55.466667 8.533333-38.4-106.666667-153.6-179.2-281.6-179.2-166.4 0-302.933333 115.2-302.933333 260.266667 0 76.8 38.4 149.333333 102.4 196.266667L29.866667 716.8l102.4-51.2c42.666667 17.066667 85.333333 25.6 132.266666 25.6 8.533333 0 17.066667 0 21.333334-4.266667C302.933333 768 405.333333 836.266667 520.533333 836.266667c132.266667 0 243.2-85.333333 243.2-192S652.8 452.266667 520.533333 452.266667c-8.533333 0-21.333333 4.266667-29.866666 4.266666 8.533333-25.6 12.8-51.2 12.8-76.8 0-8.533333 0-17.066667-4.266667-17.066666z M221.866667 384a42.666667 42.666667 0 1 1 42.666666-42.666667 42.666667 42.666667 0 0 1-42.666666 42.666667z m230.4 0a42.666667 42.666667 0 1 1 42.666666-42.666667 42.666667 42.666667 0 0 1-42.666666 42.666667zM776.533333 490.666667c-136.533333 0-247.466667 93.866667-247.466666 209.066666 0 115.2 110.933333 209.066667 247.466666 209.066667 34.133333 0 72.533333-8.533333 106.666667-21.333333l81.066667 42.666666-21.333334-64c46.933333-38.4 76.8-93.866667 76.8-153.6 0-115.2-110.933333-213.333333-243.2-213.333333z m-85.333333 119.466666a29.866667 29.866667 0 1 1 29.866667-29.866666 29.866667 29.866667 0 0 1-29.866667 29.866666z m170.666667 0a29.866667 29.866667 0 1 1 29.866666-29.866666 29.866667 29.866667 0 0 1-29.866666 29.866666z"/>
           </svg>
-          Apple
+          微信
         </el-button>
       </div>
 
@@ -76,6 +76,8 @@
         <span>演示账号: admin / 任意密码</span>
       </div>
     </div>
+    
+    <ForgotPasswordDialog ref="forgotPasswordDialogRef" />
   </div>
 </template>
 
@@ -85,11 +87,13 @@ import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { User, Lock, Monitor } from '@element-plus/icons-vue'
 import { loginApi } from '@/api/auth'
+import ForgotPasswordDialog from './components/ForgotPasswordDialog.vue'
 
 const router = useRouter()
 const route = useRoute()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
+const forgotPasswordDialogRef = ref<InstanceType<typeof ForgotPasswordDialog>>()
 
 const form = reactive({
   username: 'admin',
@@ -112,8 +116,14 @@ async function handleLogin() {
     if (res.code === 0) {
       localStorage.setItem('token', res.data.token)
       localStorage.setItem('username', res.data.username)
+      if (res.data.role) {
+        localStorage.setItem('role', res.data.role)
+      }
       if (res.data.avatar) {
         localStorage.setItem('avatar', res.data.avatar)
+      }
+      if (res.data.permissions) {
+        localStorage.setItem('permissions', JSON.stringify(res.data.permissions))
       }
       ElMessage.success('登录成功')
       router.push('/dashboard')
@@ -138,11 +148,23 @@ onMounted(() => {
     const token = route.query.token as string
     const username = (route.query.username as string) || 'OAuth User'
     const avatar = (route.query.avatar as string) || ''
+    const role = (route.query.role as string) || ''
+    const permissions = (route.query.permissions as string) || '[]'
     
     localStorage.setItem('token', token)
     localStorage.setItem('username', username)
     if (avatar) {
       localStorage.setItem('avatar', avatar)
+    }
+    if (role) {
+      localStorage.setItem('role', role)
+    }
+    try {
+      // It might be a JSON string from OAuth
+      const parsed = JSON.parse(permissions)
+      localStorage.setItem('permissions', JSON.stringify(parsed))
+    } catch {
+      localStorage.setItem('permissions', '[]')
     }
     ElMessage.success('授权登录成功')
     

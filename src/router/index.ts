@@ -1,5 +1,9 @@
-import { createRouter, createWebHistory } from 'vue-router'
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import AdminLayout from '@/layouts/AdminLayout.vue'
+import { usePermissionStore } from '@/stores/usePermissionStore'
+
+// Load all views eagerly or lazily using import.meta.glob
+const modules = import.meta.glob('../views/**/*.vue')
 
 const router = createRouter({
   history: createWebHistory(import.meta.env.BASE_URL),
@@ -12,27 +16,10 @@ const router = createRouter({
     },
     {
       path: '/',
+      name: 'admin',
       component: AdminLayout,
       redirect: '/dashboard',
       children: [
-        {
-          path: 'dashboard',
-          name: 'dashboard',
-          component: () => import('@/views/dashboard/DashboardView.vue'),
-          meta: { title: '仪表盘', icon: 'Odometer' },
-        },
-        {
-          path: 'users',
-          name: 'users',
-          component: () => import('@/views/user/UserView.vue'),
-          meta: { title: '用户管理', icon: 'User' },
-        },
-        {
-          path: 'system/settings',
-          name: 'system-settings',
-          component: () => import('@/views/system/SettingsView.vue'),
-          meta: { title: '系统设置', icon: 'Setting' },
-        },
         {
           path: 'profile',
           name: 'profile',
@@ -47,16 +34,71 @@ const router = createRouter({
         }
       ],
     },
+    // 404 fallback
+    {
+      path: '/:pathMatch(.*)*',
+      name: 'NotFound',
+      component: () => import('@/views/error/404.vue').catch(() => {
+        // If no 404 page exists, just fallback to something simple or admin layout
+        return { template: '<div style="padding: 20px;">404 Not Found</div>' }
+      }),
+    }
   ],
 })
 
-router.beforeEach((to, from) => {
+// Helper to add routes recursively
+const addDynamicRoutes = (menus: any[]) => {
+  menus.forEach(menu => {
+    if (menu.type === 1) { // Menu type
+      if (menu.component && menu.path) {
+        // strip leading slash for children of admin layout
+        const routePath = menu.path.startsWith('/') ? menu.path.slice(1) : menu.path
+        
+        // Find component using glob
+        // Component path is like 'system/RoleView'
+        const compPath = `../views/${menu.component}.vue`
+        const loadComponent = modules[compPath]
+
+        if (loadComponent) {
+          const route: RouteRecordRaw = {
+            path: routePath,
+            name: menu.component.replace(/\//g, '-'), // e.g. system-RoleView
+            component: loadComponent,
+            meta: { title: menu.name, icon: menu.icon }
+          }
+          // Add as child of 'admin'
+          router.addRoute('admin', route)
+        } else {
+          console.warn(`Component not found for path: ${compPath}`)
+        }
+      }
+      
+      if (menu.children && menu.children.length > 0) {
+        addDynamicRoutes(menu.children)
+      }
+    }
+  })
+}
+
+router.beforeEach(async (to, from) => {
   const token = localStorage.getItem('token')
+  
   if (to.path !== '/login' && !token) {
     return '/login'
   } else if (to.path === '/login' && token) {
     return '/dashboard'
   }
+
+  if (token && to.path !== '/login') {
+    const permissionStore = usePermissionStore()
+    if (!permissionStore.isRoutesGenerated) {
+      const menus = await permissionStore.generateRoutes()
+      addDynamicRoutes(menus)
+      // Return the new path to force Vue Router to re-evaluate the route against the newly added routes
+      return { path: to.fullPath, replace: true }
+    }
+  }
+
   return true
 })
 

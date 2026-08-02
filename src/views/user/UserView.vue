@@ -24,7 +24,7 @@
       <template #header>
         <div class="table-header">
           <span class="card-title">用户列表</span>
-          <el-button type="primary" :icon="Plus" @click="handleAdd">新增用户</el-button>
+          <el-button v-if="hasPermission('user:create')" type="primary" :icon="Plus" @click="handleAdd">新增用户</el-button>
         </div>
       </template>
 
@@ -58,16 +58,17 @@
               active-text="启"
               inactive-text="禁"
               size="small"
+              :disabled="!hasPermission('user:edit')"
             />
           </template>
         </el-table-column>
         <el-table-column prop="createdAt" label="创建时间" width="170" />
-        <el-table-column label="操作" width="160" fixed="right">
+        <el-table-column v-if="hasPermission('user:edit') || hasPermission('user:delete')" label="操作" width="160" fixed="right">
           <template #default="{ row }">
-            <el-button type="primary" text size="small" :icon="Edit" @click="handleEdit(row)">
+            <el-button v-if="hasPermission('user:edit')" type="primary" text size="small" :icon="Edit" @click="handleEdit(row)">
               编辑
             </el-button>
-            <el-popconfirm title="确定要删除该用户吗?" @confirm="handleDelete(row)">
+            <el-popconfirm v-if="hasPermission('user:delete')" title="确定要删除该用户吗?" @confirm="handleDelete(row)">
               <template #reference>
                 <el-button type="danger" text size="small" :icon="Delete">删除</el-button>
               </template>
@@ -111,9 +112,7 @@
         </el-form-item>
         <el-form-item label="角色" prop="role">
           <el-select v-model="dialogForm.role" placeholder="请选择角色" style="width: 100%">
-            <el-option label="管理员" value="管理员" />
-            <el-option label="编辑" value="编辑" />
-            <el-option label="普通用户" value="普通用户" />
+            <el-option v-for="r in rolesList" :key="r.id" :label="r.name" :value="r.name" />
           </el-select>
         </el-form-item>
       </el-form>
@@ -130,6 +129,10 @@ import { reactive, ref, onMounted } from 'vue'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { Search, Refresh, Plus, Edit, Delete } from '@element-plus/icons-vue'
 import { getUsers, createUser, updateUser, deleteUser } from '@/api/user'
+import { getRoles } from '@/api/role'
+import { useAuth } from '@/composables/useAuth'
+
+const { hasPermission } = useAuth()
 
 const loading = ref(false)
 const submitLoading = ref(false)
@@ -154,6 +157,18 @@ const pagination = reactive({ page: 1, pageSize: 10, total: 0 })
 
 // ── Table Data (from API) ──
 const tableData = ref<any[]>([])
+const rolesList = ref<any[]>([])
+
+async function fetchRoles() {
+  try {
+    const res = await getRoles()
+    if (res.code === 0) {
+      rolesList.value = res.data
+    }
+  } catch {
+    //
+  }
+}
 
 async function fetchUsers() {
   loading.value = true
@@ -242,6 +257,7 @@ async function handleSubmit() {
 // ── Init ──
 onMounted(() => {
   fetchUsers()
+  fetchRoles()
 })
 </script>
 
