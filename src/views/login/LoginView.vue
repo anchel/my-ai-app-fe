@@ -78,6 +78,42 @@
       </div>
     </div>
 
+    <el-dialog
+      v-model="wechatDialogVisible"
+      title="关联邮箱账号"
+      width="420px"
+      :close-on-click-modal="false"
+      :close-on-press-escape="false"
+      :show-close="false"
+    >
+      <p class="wechat-bind-description">
+        验证邮箱后，已有账号会直接绑定；如果邮箱尚未注册，系统会创建新账号并绑定微信。
+      </p>
+      <el-form
+        ref="wechatFormRef"
+        :model="wechatForm"
+        :rules="wechatRules"
+        label-position="top"
+        @keyup.enter="completeWechatBinding"
+      >
+        <el-form-item label="邮箱" prop="email">
+          <el-input v-model.trim="wechatForm.email" placeholder="请输入要关联的邮箱" />
+        </el-form-item>
+        <el-form-item label="邮箱验证码" prop="code">
+          <div class="verification-row">
+            <el-input v-model.trim="wechatForm.code" maxlength="6" placeholder="6 位验证码" />
+            <el-button :loading="wechatCodeLoading" @click="sendWechatCode">发送验证码</el-button>
+          </div>
+        </el-form-item>
+      </el-form>
+      <template #footer>
+        <el-button @click="cancelWechatBinding">取消</el-button>
+        <el-button type="primary" :loading="wechatBindingLoading" @click="completeWechatBinding">
+          验证并登录
+        </el-button>
+      </template>
+    </el-dialog>
+
     <ForgotPasswordDialog ref="forgotPasswordDialogRef" />
   </div>
 </template>
@@ -87,7 +123,13 @@ import { reactive, ref, onMounted } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { ElMessage, type FormInstance, type FormRules } from 'element-plus'
 import { User, Lock, Monitor } from '@element-plus/icons-vue'
-import { loginApi } from '@/api/auth'
+import {
+  completeWechatLoginApi,
+  exchangeOAuthCodeApi,
+  loginApi,
+  sendWechatBindingCodeApi,
+  type LoginResult,
+} from '@/api/auth'
 import ForgotPasswordDialog from './components/ForgotPasswordDialog.vue'
 
 const router = useRouter()
@@ -95,6 +137,11 @@ const route = useRoute()
 const formRef = ref<FormInstance>()
 const loading = ref(false)
 const forgotPasswordDialogRef = ref<InstanceType<typeof ForgotPasswordDialog>>()
+const wechatFormRef = ref<FormInstance>()
+const wechatDialogVisible = ref(false)
+const wechatCodeLoading = ref(false)
+const wechatBindingLoading = ref(false)
+const wechatTicket = ref('')
 
 const form = reactive({
   username: 'admin',
@@ -107,6 +154,27 @@ const rules: FormRules = {
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
 
+const wechatForm = reactive({ email: '', code: '' })
+const wechatRules: FormRules = {
+  email: [
+    { required: true, message: '请输入邮箱', trigger: 'blur' },
+    { type: 'email', message: '请输入正确的邮箱地址', trigger: 'blur' },
+  ],
+  code: [
+    { required: true, message: '请输入验证码', trigger: 'blur' },
+    { len: 6, message: '验证码应为 6 位', trigger: 'blur' },
+    { pattern: /^\d{6}$/, message: '验证码只能包含数字', trigger: 'blur' },
+  ],
+}
+
+function persistLogin(result: LoginResult) {
+  localStorage.setItem('token', result.token)
+  localStorage.setItem('username', result.username)
+  localStorage.setItem('role', result.role || '')
+  localStorage.setItem('avatar', result.avatar || '')
+  localStorage.setItem('permissions', JSON.stringify(result.permissions || []))
+}
+
 async function handleLogin() {
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
@@ -115,17 +183,7 @@ async function handleLogin() {
   try {
     const res = await loginApi({ username: form.username, password: form.password })
     if (res.code === 0) {
-      localStorage.setItem('token', res.data.token)
-      localStorage.setItem('username', res.data.username)
-      if (res.data.role) {
-        localStorage.setItem('role', res.data.role)
-      }
-      if (res.data.avatar) {
-        localStorage.setItem('avatar', res.data.avatar)
-      }
-      if (res.data.permissions) {
-        localStorage.setItem('permissions', JSON.stringify(res.data.permissions))
-      }
+      persistLogin(res.data)
       ElMessage.success('登录成功')
       router.push('/dashboard')
     } else {
@@ -143,7 +201,86 @@ function handleOAuth(provider: string) {
   window.location.href = `/api/auth/${provider}/login`
 }
 
-onMounted(() => {
+async function sendWechatCode() {
+  try {
+    await wechatFormRef.value?.validateField('email')
+  } catch {
+    return
+  }
+  wechatCodeLoading.value = true
+  try {
+    const res = await sendWechatBindingCodeApi({
+      ticket: wechatTicket.value,
+      email: wechatForm.email,
+    })
+    if (res.code === 0) {
+      ElMessage.success('验证码已发送，请查收邮箱')
+    } else {
+      ElMessage.error(res.message || '验证码发送失败')
+    }
+  } catch {
+    ElMessage.error('验证码发送失败，请稍后重试')
+  } finally {
+    wechatCodeLoading.value = false
+  }
+}
+
+async function completeWechatBinding() {
+  const valid = await wechatFormRef.value?.validate().catch(() => false)
+  if (!valid) return
+
+  wechatBindingLoading.value = true
+  try {
+    const res = await completeWechatLoginApi({
+      ticket: wechatTicket.value,
+      email: wechatForm.email,
+      code: wechatForm.code,
+    })
+    if (res.code !== 0) {
+      ElMessage.error(res.message || '微信账号关联失败')
+      return
+    }
+    persistLogin(res.data)
+    wechatDialogVisible.value = false
+    ElMessage.success('微信账号关联成功')
+    await router.replace('/dashboard')
+  } catch {
+    ElMessage.error('微信账号关联失败，请稍后重试')
+  } finally {
+    wechatBindingLoading.value = false
+  }
+}
+
+function cancelWechatBinding() {
+  wechatDialogVisible.value = false
+  wechatTicket.value = ''
+  wechatForm.email = ''
+  wechatForm.code = ''
+}
+
+onMounted(async () => {
+  if (route.query.oauth_code) {
+    const res = await exchangeOAuthCodeApi({ code: route.query.oauth_code as string }).catch(
+      () => null,
+    )
+    if (res?.code === 0) {
+      persistLogin(res.data)
+      ElMessage.success('微信登录成功')
+      await router.replace('/dashboard')
+    } else {
+      ElMessage.error(res?.message || '微信登录凭证已失效，请重新扫码')
+      await router.replace('/login')
+    }
+    return
+  }
+
+  if (route.query.oauth_provider === 'wechat' && route.query.oauth_ticket) {
+    wechatTicket.value = route.query.oauth_ticket as string
+    wechatDialogVisible.value = true
+    await router.replace('/login')
+    return
+  }
+
   // Check if we were redirected back with a token (OAuth success)
   if (route.query.token) {
     const token = route.query.token as string
@@ -152,21 +289,14 @@ onMounted(() => {
     const role = (route.query.role as string) || ''
     const permissions = (route.query.permissions as string) || '[]'
 
-    localStorage.setItem('token', token)
-    localStorage.setItem('username', username)
-    if (avatar) {
-      localStorage.setItem('avatar', avatar)
-    }
-    if (role) {
-      localStorage.setItem('role', role)
-    }
+    const result: LoginResult = { token, username, avatar, role, permissions: [] }
     try {
       // It might be a JSON string from OAuth
-      const parsed = JSON.parse(permissions)
-      localStorage.setItem('permissions', JSON.stringify(parsed))
+      result.permissions = JSON.parse(permissions)
     } catch {
-      localStorage.setItem('permissions', '[]')
+      result.permissions = []
     }
+    persistLogin(result)
     ElMessage.success('授权登录成功')
 
     // Clean up URL and navigate to dashboard
@@ -327,5 +457,21 @@ onMounted(() => {
   margin-top: 16px;
   color: #c0c4cc;
   font-size: 12px;
+}
+
+.wechat-bind-description {
+  margin: 0 0 20px;
+  color: #606266;
+  line-height: 1.6;
+}
+
+.verification-row {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+}
+
+.verification-row .el-button {
+  flex: none;
 }
 </style>
